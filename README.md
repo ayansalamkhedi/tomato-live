@@ -30,11 +30,18 @@ For a black-box check, keep the server running and open a second terminal in thi
 ```sh
 python -m unittest discover -v
 python -m scripts.smoke
+python -m scripts.restart_check
+python -m scripts.streams
 python -m scripts.timeout_check
 python -m scripts.simulate
 ```
 
-The simulator defaults to **200 orders and 100 moving riders** with a 30-second arrival window and six-second synthetic trips. The timeout check takes about 30 seconds. Use a fresh DB or a different city for repeated load runs. Old riders remain eligible for 60 seconds. The same scripts support `--url https://YOUR-HOST`. Run traffic only on a deployment you control.
+The simulator defaults to **200 orders and 100 moving riders** with a 30-second arrival window and six-second synthetic trips. The timeout check takes about 30 seconds. Use a fresh DB or a different city for repeated load runs. Old riders remain eligible for 60 seconds. The HTTP smoke test, streaming test, timeout probe and simulator support `--url https://YOUR-HOST`. Run traffic only on a deployment you control.
+
+### Check durability and streaming
+
+- **Recovery** — scripts/restart_check.py boots its own isolated loopback service with temporary storage. It stops the child process after READY, after an offer and again after acceptance, then checks that a single order is delivered across those restarts. The script never stops a user-managed process. This checks process failures on a retained disk.
+- **Fan-out** — scripts/streams.py opens 100 simultaneous SSE connections, waits for all snapshots and checks order ownership, increasing event IDs, the correct rider, movement, falling ETA and privacy after delivery. Three synchronized waves of 100 GPS pings are sent five seconds apart. A smaller trial can use the options --count 12 --rounds 2 --interval 1.
 
 ## How requests move
 
@@ -151,13 +158,13 @@ ETA is a duration. `eta` and `eta_seconds` are seconds, `eta_minutes` rounds up.
 
 ### Support and operations
 
-An offline multinomial naive Bayes classifier learns track, delay and other intents from labeled examples. It selects a read-only tool sequence. The tracking and delay tools share an authorized database snapshot. The response includes tool names, arguments and results. A template copies the status and ETA from those results. It cannot write orders or claim a traffic incident. Unknown causes stay unknown. The vocabulary is deliberately small and may misclassify unfamiliar wording.
+An offline multinomial naive Bayes classifier learns track, delay and other intents from labeled examples. It selects a read-only tool sequence. Explicit delay terms also activate the delay tool for mixed questions. English, Hinglish and a small set of Hindi phrases are supported. Replies are in English. The tracking and delay tools share an authorized database snapshot. The response includes tool names, arguments and results. A template copies the status and ETA from those results. It cannot write orders or claim a traffic incident. Unknown causes stay unknown. The vocabulary is deliberately small and may misclassify unfamiliar wording.
 
 Delay codes describe observed stages. Thresholds flag prolonged restaurant acceptance (3 min), preparation (15 min), matching (1 min), pickup (10 min) and transit (30 min). These are operational heuristics, not delivery promises. To inspect the admin view, run `python -m tomato --admin-token` in the service environment with the same JWT and webhook secrets. Keep admin credentials private.
 
 ## Operating limits
 
-This build is designed for one machine and one SQLite file on a local volume. WAL allows readers during a write. A single writer serializes the short transactions. A location ping upserts one position and adjusts its R*Tree entry only when coordinates change. It appends tracking frames for the rider's active orders. The streaming gateway polls the indexed feed about every 350 ms per open connection. High subscriber counts and sustained writes require separate load testing.
+This build is designed for one machine and one SQLite file on a local volume. WAL allows readers during a write. A single writer serializes the short transactions. A location ping upserts one position and adjusts its R*Tree entry only when coordinates change. It appends tracking frames for the rider's active orders. After a commit, the gateway wakes just the subscribers of changed orders. It reads from the indexed event log so coalesced notifications do not drop events. A two-second fallback detects offline riders and missed signals. Larger subscriber counts and sustained writes require separate load testing.
 
 At higher scale, partition by city, use PostgreSQL with PostGIS, lock candidate and order rows in a consistent order, and fan out committed outbox events through a broker. Archive terminal history and add retention policies before handling real data. The public test key, test actors, simulated prices and open provisioning are for evaluation only. See [deployment and storage](docs/DEPLOY.md) before publishing.
 
