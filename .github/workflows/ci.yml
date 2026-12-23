@@ -22,7 +22,7 @@ jobs:
             -e EVAL_ENABLED=true -e JWT_SECRET="$(openssl rand -hex 32)" \
             -e WEBHOOK_SECRET=whsec_aiopen_r2_test tomato-test
           trap 'docker logs tomato && docker stop tomato' EXIT
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 --retry-max-time 45 http://127.0.0.1:8000/health
           python -m scripts.smoke
           python -m scripts.streams --count 12 --rounds 2 --interval 1
           python -m scripts.simulate --orders 24 --riders 8 --seconds 0 --trip 1 --race --timeout 45
