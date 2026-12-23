@@ -1,0 +1,77 @@
+{
+  "default": {
+    "http": {
+      "orders": 200,
+      "riders": 100,
+      "capacity": 2,
+      "offer_observed_p95_ms": 744.9,
+      "ready_to_claim_p95_ms": 781.1,
+      "elapsed_seconds": 36.66,
+      "unique_assignments": 200,
+      "delivered_and_verified": 200,
+      "max_active_per_rider": 2,
+      "observed_double_assignments": 0,
+      "observed_capacity_violations": 0,
+      "location_pings": 700,
+      "ready": 200,
+      "duplicate_claims_rejected": 0
+    },
+    "audit": {
+      "verified_deliveries": 200,
+      "peak_rider_load": 2,
+      "distinct_riders_assigned": 24,
+      "ready_to_offer_p95_ms": 2.79,
+      "result": "pass"
+    }
+  },
+  "paced": {
+    "http": {
+      "orders": 300,
+      "riders": 100,
+      "capacity": 2,
+      "offer_observed_p95_ms": 683.7,
+      "ready_to_claim_p95_ms": 842.0,
+      "elapsed_seconds": 112.91,
+      "unique_assignments": 300,
+      "delivered_and_verified": 300,
+      "max_active_per_rider": 2,
+      "observed_double_assignments": 0,
+      "observed_capacity_violations": 0,
+      "location_pings": 2100,
+      "ready": 300,
+      "duplicate_claims_rejected": 300
+    },
+    "audit": {
+      "verified_deliveries": 300,
+      "peak_rider_load": 2,
+      "distinct_riders_assigned": 12,
+      "ready_to_offer_p95_ms": 2.99,
+      "result": "pass"
+    }
+  },
+  "burst": {
+    "http": {
+      "orders": 300,
+      "riders": 100,
+      "capacity": 2,
+      "offer_observed_p95_ms": 10147.5,
+      "ready_to_claim_p95_ms": 10412.1,
+      "elapsed_seconds": 23.28,
+      "unique_assignments": 300,
+      "delivered_and_verified": 300,
+      "max_active_per_rider": 2,
+      "observed_double_assignments": 0,
+      "observed_capacity_violations": 0,
+      "location_pings": 400,
+      "ready": 300,
+      "duplicate_claims_rejected": 300
+    },
+    "audit": {
+      "verified_deliveries": 300,
+      "peak_rider_load": 2,
+      "distinct_riders_assigned": 100,
+      "ready_to_offer_p95_ms": 7953.71,
+      "result": "pass"
+    }
+  }
+}
