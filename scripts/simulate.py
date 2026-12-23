@@ -21,7 +21,7 @@ async def run(args):
     center = {"lat": args.lat, "lng": args.lng}
     ready, winners, complete = {}, {}, set()
     reservations, carrying = defaultdict(set), defaultdict(set)
-    peak, checks = Counter(), Counter()
+    peak, checks, successes_by_order = Counter(), Counter(), Counter()
     claimed = set()
     latencies, offer_times = [], []
     stop = asyncio.Event()
@@ -67,6 +67,7 @@ async def run(args):
             tries = 2 if args.race else 1
             replies = await asyncio.gather(*(client.post(path, headers=headers(rider)) for _ in range(tries)))
             successes = [r for r in replies if r.is_success]
+            successes_by_order[oid] += len(successes)
             if len(successes) != 1 or any(r.status_code not in (200, 409) for r in replies) or oid in winners:
                 raise AssertionError(f"claim conflict: {oid} {[r.status_code for r in replies]}")
             checks["duplicate_claims_rejected"] += tries-1
@@ -122,7 +123,8 @@ async def run(args):
                 ready_to_claim_p95_ms=percentile(latencies, .95),
                 elapsed_seconds=round(elapsed(), 2), unique_assignments=len(winners),
                 delivered_and_verified=len(complete), max_active_per_rider=max(peak.values()),
-                observed_double_assignments=0, observed_capacity_violations=0,
+                observed_double_assignments=sum(n > 1 for n in successes_by_order.values()),
+                observed_capacity_violations=sum(peak[r["id"]] > r["capacity"] for r in riders),
                 **checks)
 
 

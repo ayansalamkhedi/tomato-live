@@ -1,6 +1,7 @@
 """Small offline intent model selects read-only tools. Only tool results supply facts."""
 import math
 import re
+import unicodedata
 from collections import Counter
 
 from .tracking import get_order, view
@@ -10,13 +11,15 @@ EXAMPLES = {
         "why is my order late", "why is it late", "why the delay", "taking so long",
         "what is holding up my food", "still waiting", "delayed delivery reason",
         "why hasn't my rider arrived yet", "is my food running behind schedule",
-        "it is overdue", "order late kyu hai", "der kyon ho rahi hai", "delay kyun hua",
+        "it is overdue", "why so slow", "what is the holdup", "abhi tak nahi aayi",
+        "इतनी देर क्यों हो रही है", "ऑर्डर लेट है", "डिलीवरी में देरी", "order late kyu hai", "der kyon ho rahi hai", "delay kyun hua",
     ],
     "track": [
         "status", "order status", "where is my order", "where is it", "track my order", "eta", "when will it arrive",
         "where is my rider", "what is the delivery status", "how long until delivery",
         "is my food ready", "was it delivered", "show progress", "current location",
-        "order kaha hai", "mera order kahan hai", "kab aayega", "kitna time lagega",
+        "any update", "can I get an update", "where is the driver", "arrival time",
+        "मेरा ऑर्डर कहाँ है", "खाना कब आएगा", "राइडर की लोकेशन", "order kaha hai", "mera order kahan hai", "kab aayega", "kitna time lagega",
     ],
     "other": [
         "cancel my order", "change my address", "refund my money", "tell me a joke",
@@ -26,7 +29,8 @@ EXAMPLES = {
 
 
 def tokens(sentence):
-    return re.findall(r"[a-z]+", sentence.lower())
+    # Preserve Devanagari letter marks and normalize text without a translation service.
+    return re.findall(r"[a-z]+|[\u0900-\u0963]+", unicodedata.normalize("NFC", sentence).casefold())
 
 
 class IntentModel:
@@ -44,7 +48,12 @@ class IntentModel:
             counts = self.counts[label]
             denom = sum(counts.values()) + len(self.vocab)
             return sum(math.log((counts[t]+1)/denom) for t in words)
-        return max(self.counts, key=score)
+        prediction = max(self.counts, key=score)
+        # A mixed tracking + delay question needs both tools, even when the location
+        # wording dominates the statistical classifier.
+        if {"delay", "late", "delayed", "overdue", "देरी", "देर", "लेट"}.intersection(words):
+            return "delay"
+        return prediction
 
 
 MODEL = IntentModel(EXAMPLES)
@@ -101,19 +110,23 @@ def ask(store, actor, question):
         answer = f"Order {order_id} is {state['status']}."
         if delay:
             answer += " " + delay["explanation"]
+            if delay["threshold_exceeded"]:
+                minutes = delay["stage_seconds"] // 60
+                if minutes:
+                    answer += f" The current stage has lasted {minutes} min."
             if not delay["threshold_exceeded"] and state["status"] not in ("DELIVERED", "CANCELLED"):
                 answer += " A delay is not confirmed."
         elif intent == "other":
             answer += " I can check tracking and delays only."
         elif state["rider_online"] is False:
             answer += " Live rider location is unavailable."
-        elif state["rider_location"]:
-            loc = state["rider_location"]
-            answer += f" Rider at {loc['lat']:.5f}, {loc['lng']:.5f}."
         elif not state["paid"]:
             answer += " Payment is pending." if state["status"] == "PLACED" else ""
-        elif state["status"] == "READY":
+        elif state["status"] == "READY" and not state["rider_id"]:
             answer += " Waiting for a rider."
+        if state["rider_location"] and intent in ("track", "delay"):
+            loc = state["rider_location"]
+            answer += f" Rider at {loc['lat']:.5f}, {loc['lng']:.5f}."
         if state["eta_minutes"]:
             answer += f" Estimated arrival in {state['eta_minutes']} min."
         return dict(answer=answer, order_id=order_id, status=state["status"], intent=intent,
