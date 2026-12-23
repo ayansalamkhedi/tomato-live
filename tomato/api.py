@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from . import dispatch, orders, routes, support, tracking
 from .actors import provision
 from .auth import Identity, Limiter
-from .config import Config
+from .config import TEST_SECRET, Config
 from .models import (Actors, Change, ErrorEnvelope, Fixtures, NewOrder, Offers,
                      OrderView, Payment, Ping, Question)
 from .store import Problem, Store
@@ -85,7 +85,8 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
         with store.read() as db:
             db.execute("SELECT 1 FROM jobs LIMIT 1").fetchone()
         return {"status": "ok", "worker": "running" if run_worker else "disabled",
-                "evaluation": cfg.evaluation}
+                "evaluation": cfg.evaluation,
+                "demo_enabled": cfg.evaluation and cfg.webhook_secret == TEST_SECRET}
 
     @app.post("/api/eval/actors", response_model=Actors, tags=["Evaluation"])
     def actors(body: Fixtures, request: Request):

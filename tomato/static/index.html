@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato Live · Dispatch console</title>
+<link rel="icon" href="/static/tomato.svg">
+<link rel="stylesheet" href="/static/console.css">
+</head>
+<body>
+<header><nav class="bar"><div class="brand"><img src="/static/tomato.svg" width="34" height="34" alt="">Tomato<span>Live</span></div>
+<div class="right"><span class="health" id="health">Checking API</span><a href="/docs">API docs ↗</a></div></nav></header>
+<main>
+  <div class="intro"><div><div class="eyebrow">OPERATIONS &nbsp; / &nbsp; SANDBOX</div>
+    <h1>Dispatch console</h1><p>Follow one test order from a signed payment to the customer’s door.</p></div>
+    <button id="run" disabled><span class="play">▶</span><span id="runText">Run live demo</span></button>
+  </div>
+  <section id="notice" hidden role="alert"></section>
+  <div class="workspace">
+    <section class="panel map">
+      <div class="panelhead"><h2>Delivery route</h2><span class="chip" id="stream">SSE OFFLINE</span></div>
+      <div class="drawing">
+      <svg viewBox="0 0 680 352" role="img" aria-label="Schematic route from restaurant to customer">
+        <defs>
+          <pattern id="blocks" width="118" height="84" patternUnits="userSpaceOnUse" patternTransform="rotate(-15)">
+            <rect width="118" height="84" fill="#fffefa"/>
+            <rect x="3" y="3" width="63" height="78" rx="5" fill="#eeede6"/>
+            <rect x="71" y="3" width="44" height="34" rx="4" fill="#f0efe9"/>
+            <rect x="71" y="42" width="44" height="39" rx="4" fill="#edede6"/>
+          </pattern>
+          <filter id="shade" x="-70%" y="-70%" width="240%" height="240%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#14281c" flood-opacity=".22"/></filter>
+        </defs>
+        <rect width="680" height="352" fill="url(#blocks)"/>
+        <path fill="#d9e8cf" d="M47 57l112-30 18 66-112 30zM481 272l120-32 30 112H503zM289 67l59-16 15 55-59 16z"/>
+        <path d="M-35 297C100 370 233 272 328 308S551 353 700 256" fill="none" stroke="#c1e2ea" stroke-width="28"/>
+        <g fill="none" stroke="#fff" stroke-width="12">
+          <path d="M-10 135L344 40L667 227M35 -27L144 375M298 360L224 87L374 -14M427 367L329 -8M-10 269L695 80M12 344L697 161M666 -18L470 357"/>
+          <path d="M-18 217L687 28M499 -20L597 357M193 -10L299 365"/>
+        </g>
+        <path id="route" fill="none" stroke="#fefefa" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="ahead" fill="none" stroke="#a3a59f" stroke-width="4" stroke-dasharray="5 8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="progress" fill="none" stroke="#eb422d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(108 235)" filter="url(#shade)"><circle r="20" fill="#fff"/><g stroke="#202e28" stroke-width="2.3" fill="none" stroke-linejoin="round">
+          <path d="M-9 -1V9H9V-1M-11 -1H11L8 -9H-8ZM-4 9V3H2V9"/>
+        </g></g>
+        <g transform="translate(550 84)" filter="url(#shade)"><circle r="20" fill="#22372e"/><path stroke="white" stroke-width="2.3" stroke-linejoin="round" fill="none" d="M-11 0L0 -10 11 0M-8 -2V9H8V-2M-2 9V2H2V9"/></g>
+        <g class="maplabel"><rect x="49" y="262" width="118" height="28" rx="7"/><text x="108" y="281">Restaurant</text>
+          <rect x="494" y="28" width="112" height="28" rx="7"/><text x="550" y="47">Customer</text></g>
+        <g id="rider" opacity="0"><circle r="31" fill="#ef4833" opacity=".15"/><circle r="16" fill="#ef4833" stroke="white" stroke-width="3" filter="url(#shade)"/><path d="M-7 0L8 -7 1 8 -1 1Z" fill="white"/></g>
+      </svg>
+      <div class="mapNote">Schematic · simulated GPS</div></div>
+      <div class="stats">
+        <div><span>ORDER</span><b id="code">—</b></div>
+        <div><span>RIDER</span><b id="rid">—</b></div>
+        <div><span>ETA</span><b id="eta">—</b></div>
+      </div>
+    </section>
+    <section class="panel timeline">
+      <div class="panelhead"><h2>Order progress</h2><span class="chip" id="phase">IDLE</span></div>
+      <ol id="steps">
+        <li><i>1</i><div><strong>Order placed</strong><small>Customer · idempotent request</small></div></li>
+        <li><i>2</i><div><strong>Payment verified</strong><small>Webhook · HMAC-SHA256</small></div></li>
+        <li><i>3</i><div><strong>Ready for pickup</strong><small>Restaurant · dispatch queued</small></div></li>
+        <li><i>4</i><div><strong>Rider assigned</strong><small>Worker offer · rider acceptance</small></div></li>
+        <li><i>5</i><div><strong>On the way</strong><small>Location pings · live ETA</small></div></li>
+        <li><i>6</i><div><strong>Delivered</strong><small>Capacity released</small></div></li>
+      </ol>
+    </section>
+  </div>
+  <div class="bottom">
+    <section class="panel feed"><div class="panelhead"><h2>Event stream</h2><span id="count">0 events</span></div>
+      <div id="log"><p>Start a demo to see incoming server events.</p></div>
+    </section>
+    <section class="panel support"><div class="panelhead"><h2>Order support</h2><span class="mono">/support/ask</span></div>
+      <div class="ins"><div id="questions"><button disabled>Where is my order?</button><button disabled>Why is it late?</button></div>
+      <p id="answer" aria-live="polite">Select a question during or after the demo.</p>
+      <details hidden id="tools"><summary>Inspect tool results</summary><pre id="trace"></pre></details></div>
+    </section>
+  </div>
+  <footer>Tomato Live &nbsp; · &nbsp; Test data only <a href="/openapi.json">OpenAPI JSON ↗</a></footer>
+</main>
+<script src="/static/console.js"></script>
+</body>
+</html>
