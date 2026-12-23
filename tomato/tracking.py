@@ -64,9 +64,10 @@ def view(db, row, now, cfg):
                 created_at=row["created"], updated_at=row["updated"])
 
 
-def record(db, order_id, kind, now, cfg):
+def record(db, order_id, kind, now, store):
     """State change and SSE event are in the same transaction."""
-    snapshot = view(db, get_order(db, order_id), now, cfg)
+    snapshot = view(db, get_order(db, order_id), now, store.cfg)
+    store.changed(order_id)
     payload = json.dumps(dict(snapshot, type=kind, timestamp=now), separators=(",", ":"))
     db.execute("INSERT INTO events(order_id,kind,occurred,payload) VALUES(?,?,?,?)",
                (order_id, kind, now, payload))
@@ -77,7 +78,7 @@ def record(db, order_id, kind, now, cfg):
     if snapshot["rider_id"] and kind in ("assigned", "status"):
         for partner in active(db, snapshot["rider_id"]):
             if partner["id"] != order_id:
-                record(db, partner["id"], "eta", now, cfg)
+                record(db, partner["id"], "eta", now, store)
     return snapshot
 
 
@@ -121,17 +122,23 @@ async def stream(store, order_id, start):
     yield "retry: 1500\n\n"
     if initial:
         yield initial
-    idle = 0
-    while not state or state["status"] not in ("DELIVERED", "CANCELLED"):
-        rows = await asyncio.to_thread(read_feed, store, order_id, cursor, state)
-        if rows:
-            for cursor, kind, payload in rows:
-                state = json.loads(payload)
-                yield frame(cursor, kind, payload)
-            idle = 0
-        else:
-            await asyncio.sleep(0.35)
-            idle += 1
-            if idle >= 30:
-                idle = 0
-                yield ": keep-alive\n\n"
+    with store.signals.subscribe(order_id) as changed:
+        loop = asyncio.get_running_loop()
+        last_frame = loop.time()
+        while not state or state["status"] not in ("DELIVERED", "CANCELLED"):
+            # Clear BEFORE reading so commits racing this read cannot lose their wake-up.
+            changed.clear()
+            rows = await asyncio.to_thread(read_feed, store, order_id, cursor, state)
+            if rows:
+                for cursor, kind, payload in rows:
+                    state = json.loads(payload)
+                    yield frame(cursor, kind, payload)
+                last_frame = loop.time()
+                continue
+            try:
+                # Reconcile expiry, a missed signal, or a write from another process.
+                await asyncio.wait_for(changed.wait(), timeout=2)
+            except TimeoutError:
+                if loop.time()-last_frame >= 10:
+                    yield ": keep-alive\n\n"
+                    last_frame = loop.time()

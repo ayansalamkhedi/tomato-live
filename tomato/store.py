@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from .signals import OrderSignals
+
 
 def uid():
     return uuid4().hex
@@ -22,6 +24,8 @@ class Store:
     def __init__(self, config, clock=time.time):
         self.cfg, self.now = config, clock
         self.wake = threading.Event()
+        self.signals = OrderSignals()
+        self._changed = set()
         self._lock = threading.Lock()
         self._local = threading.local()
         self._readers = []
@@ -42,9 +46,18 @@ class Store:
     @contextmanager
     def write(self):
         with self._lock:
+            self._changed = set()
             with self.writer as db:
                 db.execute("BEGIN IMMEDIATE")
                 yield db
+            # The connection context committed successfully. Rollbacks skip this path.
+            committed = self._changed
+        if committed:
+            self.signals.notify(committed)
+
+    def changed(self, order_id):
+        """Only call while holding the writer transaction."""
+        self._changed.add(order_id)
 
     @contextmanager
     def read(self):

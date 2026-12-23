@@ -21,7 +21,7 @@ def ping(store, actor, rider_id, point):
                       lat=excluded.lat,lng=excluded.lng,seen=excluded.seen""",
                    (rider_id, point.lat, point.lng, now))
         for order in db.execute(f"SELECT id FROM orders WHERE rider_id=? AND {ACTIVE}", (rider_id,)):
-            record(db, order["id"], "location", now, store.cfg)
+            record(db, order["id"], "location", now, store)
     return {"rider_id": rider_id, "online": True, "last_seen": now}
 
 
@@ -191,4 +191,4 @@ def accept(store, actor, rider_id, offer_id):
         if assigned.rowcount != 1:
             raise Problem(409, "ORDER_CLOSED", "Order cannot be assigned")
         db.execute("DELETE FROM jobs WHERE order_id=?", (oid,))
-        return record(db, oid, "assigned", now, store.cfg)
+        return record(db, oid, "assigned", now, store)

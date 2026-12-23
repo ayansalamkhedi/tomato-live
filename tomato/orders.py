@@ -56,7 +56,7 @@ def create(store, actor, body, key):
              pickup.lat if pickup else rest["lat"], pickup.lng if pickup else rest["lng"],
              drop.lat if drop else customer["lat"], drop.lng if drop else customer["lng"],
              now, now, key, fingerprint))
-        return record(db, order_id, "status", now, store.cfg), False
+        return record(db, order_id, "status", now, store), False
 
 
 def transition(store, actor, order_id, target):
@@ -77,7 +77,7 @@ def transition(store, actor, order_id, target):
         if target == "CANCELLED":
             db.execute("DELETE FROM jobs WHERE order_id=?", (order_id,))
             db.execute("UPDATE offers SET state='CANCELLED' WHERE order_id=? AND state='OPEN'", (order_id,))
-        result = record(db, order_id, "status", now, store.cfg)
+        result = record(db, order_id, "status", now, store)
     store.wake.set()
     return result
 
@@ -113,5 +113,5 @@ def payment(store, event):
         now = store.now()
         db.execute("INSERT INTO payments VALUES(?,?,?,?)", (event.id, row["id"], amount, now))
         db.execute("UPDATE orders SET paid=1,updated=? WHERE id=?", (now, row["id"]))
-        record(db, row["id"], "payment", now, store.cfg)
+        record(db, row["id"], "payment", now, store)
         return {"received": True, "order_id": row["id"], "paid": True}
