@@ -75,9 +75,10 @@ Open the base URL in a private window. It should show **API online**. Select **R
 ```sh
 python -m scripts.smoke --url https://YOUR-HOST
 python -m scripts.timeout_check --url https://YOUR-HOST
+python -m scripts.streams --url https://YOUR-HOST --count 10 --rounds 2
 ```
 
-The first command signs a real mock webhook using the evaluation secret, checks replay rejection, observes an authenticated SSE stream and completes a delivery. The second waits for the first offer to expire. Use a quiet deployment for this test. If the response is 401, check the raw body, secret and system clock. A missing actor hook means the flag is off. If SSE times out, verify HTTPS, proxy buffering, worker health and connection timeouts. If a previous simulation left eligible riders nearby, wait 60 seconds or choose a different test city.
+The first command signs a real mock webhook using the evaluation secret, checks replay rejection, observes an authenticated SSE stream and completes a delivery. The second waits for the first offer to expire. The third opens ten real SSE sessions and checks GPS and ETA delivery. Use a quiet deployment for this test. If the response is 401, check the raw body, secret and system clock. A missing actor hook means the flag is off. If SSE times out, verify HTTPS, proxy buffering, worker health and connection timeouts. If a previous simulation left eligible riders nearby, wait 60 seconds or choose a different test city.
 
 After successful checks and a review of the host's usage limits, run the full simulation on your own service if appropriate.
 

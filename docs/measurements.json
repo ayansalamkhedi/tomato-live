@@ -4,9 +4,9 @@
       "orders": 200,
       "riders": 100,
       "capacity": 2,
-      "offer_observed_p95_ms": 744.9,
-      "ready_to_claim_p95_ms": 781.1,
-      "elapsed_seconds": 36.66,
+      "offer_observed_p95_ms": 810.1,
+      "ready_to_claim_p95_ms": 952.6,
+      "elapsed_seconds": 36.7,
       "unique_assignments": 200,
       "delivered_and_verified": 200,
       "max_active_per_rider": 2,
@@ -19,8 +19,8 @@
     "audit": {
       "verified_deliveries": 200,
       "peak_rider_load": 2,
-      "distinct_riders_assigned": 24,
-      "ready_to_offer_p95_ms": 2.79,
+      "distinct_riders_assigned": 25,
+      "ready_to_offer_p95_ms": 2.83,
       "result": "pass"
     }
   },
@@ -29,9 +29,9 @@
       "orders": 300,
       "riders": 100,
       "capacity": 2,
-      "offer_observed_p95_ms": 683.7,
-      "ready_to_claim_p95_ms": 842.0,
-      "elapsed_seconds": 112.91,
+      "offer_observed_p95_ms": 804.2,
+      "ready_to_claim_p95_ms": 995.4,
+      "elapsed_seconds": 112.64,
       "unique_assignments": 300,
       "delivered_and_verified": 300,
       "max_active_per_rider": 2,
@@ -44,8 +44,8 @@
     "audit": {
       "verified_deliveries": 300,
       "peak_rider_load": 2,
-      "distinct_riders_assigned": 12,
-      "ready_to_offer_p95_ms": 2.99,
+      "distinct_riders_assigned": 13,
+      "ready_to_offer_p95_ms": 2.9,
       "result": "pass"
     }
   },
@@ -54,9 +54,9 @@
       "orders": 300,
       "riders": 100,
       "capacity": 2,
-      "offer_observed_p95_ms": 10147.5,
-      "ready_to_claim_p95_ms": 10412.1,
-      "elapsed_seconds": 23.28,
+      "offer_observed_p95_ms": 11044.5,
+      "ready_to_claim_p95_ms": 11280.5,
+      "elapsed_seconds": 22.15,
       "unique_assignments": 300,
       "delivered_and_verified": 300,
       "max_active_per_rider": 2,
@@ -70,8 +70,28 @@
       "verified_deliveries": 300,
       "peak_rider_load": 2,
       "distinct_riders_assigned": 100,
-      "ready_to_offer_p95_ms": 7953.71,
+      "ready_to_offer_p95_ms": 8051.77,
       "result": "pass"
+    }
+  },
+  "stream_comparison": {
+    "fixed_poll": {
+      "streams_verified": 100,
+      "frames_verified": 800,
+      "location_frames_verified": 300,
+      "movement_interval_s": 5,
+      "ping_to_frame_p50_ms": 417.1,
+      "ping_to_frame_p95_ms": 535.3,
+      "ping_to_frame_max_ms": 701.9
+    },
+    "after_commit": {
+      "streams_verified": 100,
+      "frames_verified": 800,
+      "location_frames_verified": 300,
+      "movement_interval_s": 5,
+      "ping_to_frame_p50_ms": 193.5,
+      "ping_to_frame_p95_ms": 349.9,
+      "ping_to_frame_max_ms": 378.5
     }
   }
 }
