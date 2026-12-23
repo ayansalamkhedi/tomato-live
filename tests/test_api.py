@@ -323,3 +323,66 @@ class Case(unittest.TestCase):
         _, initial, state = tracking.start_feed(self.s,o["id"],who,first)
         self.assertIn("event: snapshot",initial)
         self.assertEqual(state["status"],"READY")
+
+    def test_webhook_malformed_and_cancel_before_payment(self):
+        o = self.create().json()
+        for h in [None,"","t=123,v1=invalid","t=nan","t=0,v1=a,v1=b"]:
+            result = self.c.post("/api/payments/webhook", content=b"{}",
+                                 headers={"X-Signature":h} if h is not None else {})
+            self.assertEqual(result.status_code,401)
+            self.assertEqual(result.json()["error"]["code"],"INVALID_SIGNATURE")
+        self.change(o, "CANCELLED", self.u)
+        self.assertEqual(self.pay(o).status_code,409)
+
+    def test_atomic_rollback_after_injected_assignment_failure(self):
+        self.ping(self.r)
+        o = self.ready()
+        dispatch.dispatch_once(self.s)
+        offer = self.offers(self.r)[0]
+        rider = Actor(self.r["id"], "rider")
+        with patch.object(dispatch,"record",side_effect=RuntimeError("injected failure")):
+            with self.assertRaises(RuntimeError):
+                dispatch.accept(self.s,rider,rider.id,offer["offer_id"])
+        with self.s.read() as db:
+            self.assertIsNone(tracking.get_order(db,o["id"])["rider_id"])
+            self.assertEqual(db.execute("SELECT state FROM offers").fetchone()[0],"OPEN")
+            self.assertEqual(db.execute("SELECT count(*) FROM jobs").fetchone()[0],1)
+        self.assertEqual(self.claim(self.r,offer).status_code,200)
+
+    def test_two_connections_at_deadline(self):
+        from threading import Barrier
+        from tomato.store import Problem
+        self.ping(self.r)
+        self.ping(self.r2,.004)
+        self.ready()
+        dispatch.dispatch_once(self.s)
+        offer = self.offers(self.r)[0]
+        self.now += 30
+        other = Store(self.cfg,lambda:self.now)
+        self.addCleanup(other.close)
+        barrier = Barrier(2)
+        def expire():
+            barrier.wait()
+            return dispatch.dispatch_once(other)
+        def old_claim():
+            barrier.wait()
+            rider = Actor(self.r["id"], "rider")
+            try:
+                dispatch.accept(self.s,rider,rider.id,offer["offer_id"])
+            except Problem as e:
+                return e.status
+        with ThreadPoolExecutor(2) as pool:
+            a,b = pool.submit(expire),pool.submit(old_claim)
+            self.assertEqual(a.result(),1)
+            self.assertEqual(b.result(),410)
+        self.assertEqual(self.claim(self.r2,self.offers(self.r2)[0]).status_code,200)
+
+    def test_live_worker_and_health(self):
+        with TestClient(build(self.cfg, clock=lambda:self.now)) as live:
+            self.ping(self.r)
+            self.ready()
+            self.assertEqual(live.get("/health").json()["worker"], "running")
+            deadline = time.monotonic()+3
+            while time.monotonic()<deadline and not self.offers(self.r):
+                time.sleep(.02)
+            self.assertEqual(len(self.offers(self.r)),1)

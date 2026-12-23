@@ -15,12 +15,12 @@ from . import dispatch, orders, routes, support, tracking
 from .actors import provision
 from .auth import Identity, Limiter
 from .config import TEST_SECRET, Config
-from .models import (Actors, Change, ErrorEnvelope, Fixtures, NewOrder, Offers,
-                     OrderView, Payment, Ping, Question)
+from .models import (Actors, Change, DelayReport, ErrorEnvelope, Fixtures, Itinerary,
+                     LocationReceipt, NewOrder, Offers, OrderView, Payment, PaymentReceipt,
+                     Ping, Question, SupportReply)
 from .store import Problem, Store
 
 STATIC = Path(__file__).with_name("static")
-HEAD = Annotated[str | None, Header()]
 ERRORS = {code: {"model": ErrorEnvelope} for code in (400, 401, 403, 404, 409, 410, 422, 429)}
 PAYMENT_SCHEMA = Payment.model_json_schema(ref_template="#/components/schemas/{model}")
 PAYMENT_DEFS = PAYMENT_SCHEMA.pop("$defs", {})
@@ -63,7 +63,9 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
         return error(exc.status_code, "HTTP_ERROR", str(exc.detail), headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
-    async def invalid(_, exc):
+    async def invalid(request, exc):
+        if request.url.path == "/api/payments/webhook" and "X-Signature" not in request.headers:
+            return error(401, "INVALID_SIGNATURE", "Missing X-Signature")
         details = [{"field": ".".join(map(str, e["loc"])), "message": e["msg"]} for e in exc.errors()]
         return error(422, "VALIDATION_ERROR", "Invalid request", details)
 
@@ -118,9 +120,9 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
         """Restaurant ACCEPTED then READY. Assigned rider PICKED_UP then DELIVERED."""
         return orders.transition(store, actor, id, body.status)
 
-    @app.post("/api/payments/webhook", tags=["Payments"], openapi_extra={
+    @app.post("/api/payments/webhook", response_model=PaymentReceipt, tags=["Payments"], openapi_extra={
         "requestBody": {"required": True, "content": {"application/json": {"schema": PAYMENT_SCHEMA}}}})
-    async def webhook(request: Request, x_signature: HEAD = None):
+    async def webhook(request: Request, x_signature: Annotated[str, Header(alias="X-Signature")]):
         """HMAC-SHA256 over ASCII timestamp, '.' and exact raw body. t=...,v1=... . Window ±300 s."""
         raw = bytearray()
         async for chunk in request.stream():
@@ -130,12 +132,12 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
         event = orders.verify(bytes(raw), x_signature or "", cfg, store.now())
         return await run_in_threadpool(orders.payment, store, event)
 
-    @app.post("/api/riders/{id}/location", tags=["Riders"])
+    @app.post("/api/riders/{id}/location", response_model=LocationReceipt, tags=["Riders"])
     def location(id: str, body: Ping, actor: Identity):
         """Ping every five seconds. Freshness uses server receipt time."""
         return dispatch.ping(store, actor, id, body)
 
-    @app.get("/api/riders/{id}/route", tags=["Riders"])
+    @app.get("/api/riders/{id}/route", response_model=Itinerary, tags=["Riders"])
     def route(id: str, actor: Identity):
         """Shortest feasible stop order for up to two active deliveries, with pickup precedence."""
         return routes.route(store, actor, id)
@@ -158,13 +160,13 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
                                  headers={"Cache-Control": "no-cache, no-transform",
                                           "X-Accel-Buffering": "no"})
 
-    @app.post("/api/support/ask", tags=["Support"])
+    @app.post("/api/support/ask", response_model=SupportReply, tags=["Support"])
     def ask(body: Question, actor: Identity):
         """Ask about location, ETA or delay. Tool calls are read only and restricted to this order."""
         limiter.check("support", actor.id, cfg.support_limit)
         return support.ask(store, actor, body)
 
-    @app.get("/api/admin/delays", tags=["Support"])
+    @app.get("/api/admin/delays", response_model=DelayReport, tags=["Support"])
     def delays(actor: Identity, limit: Annotated[int, Query(ge=1, le=500)] = 100):
         """Admin only. Classify the oldest active stages in the selected sample."""
         return support.ops(store, actor, limit)

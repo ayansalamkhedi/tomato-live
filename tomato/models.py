@@ -163,3 +163,57 @@ class ErrorBody(BaseModel):
 
 class ErrorEnvelope(BaseModel):
     error: ErrorBody
+
+
+class LocationReceipt(BaseModel):
+    rider_id: str
+    online: bool
+    last_seen: float
+
+
+class PaymentReceipt(BaseModel):
+    received: bool
+    order_id: str
+    paid: bool
+
+
+class Stop(Point):
+    action: Literal["pickup", "dropoff"]
+    order_id: str
+    eta_seconds: int
+
+
+class Itinerary(BaseModel):
+    batched: bool
+    distance_km: float
+    stops: list[Stop]
+
+
+class ToolCall(BaseModel):
+    name: Literal["get_order_tracking", "classify_delay"]
+    arguments: dict[str, str]
+    result: dict
+
+
+class SupportReply(BaseModel):
+    answer: str
+    order_id: str
+    status: Status
+    intent: Literal["track", "delay", "other"]
+    eta_seconds: int | None
+    delay_reason: str | None
+    tool_calls: list[ToolCall]
+
+
+class DelayEntry(BaseModel):
+    order_id: str
+    status: Status
+    reason: str
+    explanation: str
+    stage_seconds: int
+    threshold_exceeded: bool
+
+
+class DelayReport(BaseModel):
+    counts: dict[str, int]
+    orders: list[DelayEntry]
