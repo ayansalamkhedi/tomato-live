@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: tomato-live-dispatch
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: EVAL_ENABLED
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        value: "whsec_aiopen_r2_test"
+      - key: DISPATCH_RADIUS_KM
+        value: "5"
+      - key: DB_PATH
+        value: /app/data/tomato.db

@@ -1,6 +1,7 @@
 """Independently audit a fresh simulator DB via read-only queries in commit order."""
 import argparse
 import json
+import math
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -40,7 +41,6 @@ def audit(path, expected):
             AND json_extract(e.payload,'$.status')='READY' ORDER BY 1""")]
         if len(times) != expected:
             raise AssertionError("missing READY or offer events")
-        import math
         return dict(verified_deliveries=len(terminal), peak_rider_load=peak,
                     distinct_riders_assigned=len(set(winners.values())),
                     ready_to_offer_p95_ms=round(times[math.ceil(.95*len(times))-1]*1000,2),

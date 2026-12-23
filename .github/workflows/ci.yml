@@ -1,0 +1,26 @@
+name: Verify Tomato Live
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -v
+      - name: Test packaged service with real HTTP and SSE
+        run: |
+          docker build -t tomato-test .
+          docker run -d --rm --name tomato -p 127.0.0.1:8000:8000 \
+            -e EVAL_ENABLED=true -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e WEBHOOK_SECRET=whsec_aiopen_r2_test tomato-test
+          trap 'docker logs tomato && docker stop tomato' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health
+          python -m scripts.smoke
+          python -m scripts.simulate --orders 24 --riders 8 --seconds 0 --trip 1 --race --timeout 45

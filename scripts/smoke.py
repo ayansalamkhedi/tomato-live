@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import time
+import secrets
 from uuid import uuid4
 
 import httpx
@@ -16,8 +17,9 @@ def check(condition, explanation):
 
 
 async def run(url):
-    point = {"lat": 22.9634, "lng": 76.0558}
-    end = {"lat": 22.9734, "lng": 76.0598}
+    # Repeated preflights should not tie with a still-online rider from the previous run.
+    point = {"lat": 22.96 + secrets.randbelow(10000)/1e6, "lng": 76.05 + secrets.randbelow(10000)/1e6}
+    end = {"lat": point["lat"] + .01, "lng": point["lng"] + .004}
     async with httpx.AsyncClient(base_url=url.rstrip("/"), timeout=80, trust_env=False) as c:
         health = result(await c.get("/health"))
         check(health["evaluation"] and health["worker"] == "running", "Enable evaluation and dispatch")
