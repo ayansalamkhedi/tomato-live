@@ -5,7 +5,8 @@ import threading
 import time
 
 from .store import Problem, uid
-from .tracking import EARTH_KM, distance, record
+from .routes import EARTH_KM, distance
+from .tracking import record
 
 log = logging.getLogger(__name__)
 ACTIVE = "status IN ('READY','PICKED_UP')"

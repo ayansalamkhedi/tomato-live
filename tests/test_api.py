@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import time
@@ -289,3 +288,38 @@ class Case(unittest.TestCase):
         for _ in range(3):
             self.ask(o)
         self.assertEqual(self.ask(o).status_code,429)
+
+    def test_two_order_route_eta_and_privacy(self):
+        self.ping(self.r)
+        orders = [self.ready(), self.ready()]
+        dispatch.dispatch_once(self.s)
+        for offer in self.offers(self.r):
+            self.assertEqual(self.claim(self.r,offer).status_code,200)
+        url = "/api/riders/"+self.r["id"]+"/route"
+        self.assertEqual(self.c.get(url,headers=headers(self.r2)).status_code,403)
+        route = self.c.get(url,headers=headers(self.r)).json()
+        self.assertTrue(route["batched"])
+        self.assertEqual([s["action"] for s in route["stops"]], ["pickup","pickup","dropoff","dropoff"])
+        for step in route["stops"][2:]:
+            state = self.c.get("/api/orders/"+step["order_id"],headers=headers(self.u)).json()
+            self.assertEqual(state["eta_seconds"],step["eta_seconds"])
+            self.assertNotIn("stops",state)
+        self.change(orders[0],"PICKED_UP",self.r)
+        self.assertEqual(len(self.c.get(url,headers=headers(self.r)).json()["stops"]),3)
+        self.change(orders[0],"DELIVERED",self.r)
+        self.assertFalse(self.c.get(url,headers=headers(self.r)).json()["batched"])
+
+    def test_history_is_bounded_and_stale_cursor_resyncs(self):
+        self.ping(self.r)
+        o = self.ready()
+        dispatch.dispatch_once(self.s)
+        self.claim(self.r,self.offers(self.r)[0])
+        who = Actor(self.u["id"],"customer")
+        first,_,_ = tracking.start_feed(self.s,o["id"],who,None)
+        for i in range(tracking.HISTORY + 4):
+            self.ping(self.r,i/10000)
+        with self.s.read() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM events").fetchone()[0],tracking.HISTORY)
+        _, initial, state = tracking.start_feed(self.s,o["id"],who,first)
+        self.assertIn("event: snapshot",initial)
+        self.assertEqual(state["status"],"READY")

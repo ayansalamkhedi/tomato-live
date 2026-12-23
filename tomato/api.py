@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import dispatch, orders, support, tracking
+from . import dispatch, orders, routes, support, tracking
 from .actors import provision
 from .auth import Identity, Limiter
 from .config import Config
@@ -134,6 +134,11 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
         """Ping every five seconds. Freshness uses server receipt time."""
         return dispatch.ping(store, actor, id, body)
 
+    @app.get("/api/riders/{id}/route", tags=["Riders"])
+    def route(id: str, actor: Identity):
+        """Shortest feasible stop order for up to two active deliveries, with pickup precedence."""
+        return routes.route(store, actor, id)
+
     @app.get("/api/riders/{id}/offers", response_model=Offers, tags=["Riders"])
     def offers(id: str, actor: Identity):
         return dispatch.offers(store, actor, id)
@@ -146,7 +151,7 @@ def build(cfg: Config, *, clock=time.time, run_worker=True):
     @app.get("/api/orders/{id}/track", tags=["Tracking"], response_class=StreamingResponse,
              responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}})
     def track(id: str, actor: Identity, last_event_id: Annotated[int | None, Header(ge=0)] = None):
-        """Bearer-authenticated SSE with snapshot, payment, status, assigned, location and offline frames."""
+        """Bearer-authenticated SSE with snapshot, payment, status, assigned, location, eta and offline frames."""
         start = tracking.start_feed(store, id, actor, last_event_id)
         return StreamingResponse(tracking.stream(store, id, start), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache, no-transform",

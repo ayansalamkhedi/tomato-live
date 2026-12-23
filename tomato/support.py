@@ -13,7 +13,7 @@ EXAMPLES = {
         "it is overdue", "order late kyu hai", "der kyon ho rahi hai", "delay kyun hua",
     ],
     "track": [
-        "where is my order", "where is it", "track my order", "eta", "when will it arrive",
+        "status", "order status", "where is my order", "where is it", "track my order", "eta", "when will it arrive",
         "where is my rider", "what is the delivery status", "how long until delivery",
         "is my food ready", "was it delivered", "show progress", "current location",
         "order kaha hai", "mera order kahan hai", "kab aayega", "kitna time lagega",

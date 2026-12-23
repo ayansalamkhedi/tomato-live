@@ -3,16 +3,9 @@ import json
 import math
 
 from .store import Problem
+from .routes import TRAVEL_SECONDS_PER_KM, active, distance, plan
 
-EARTH_KM = 6371.009
 HISTORY = 120
-
-
-def distance(a, b):
-    lat1, lng1, lat2, lng2 = map(math.radians, (*a, *b))
-    h = (math.sin((lat2-lat1)/2)**2
-         + math.cos(lat1)*math.cos(lat2)*math.sin((lng2-lng1)/2)**2)
-    return 2 * EARTH_KM * math.asin(math.sqrt(min(1, h)))
 
 
 def get_order(db, order_id, actor=None):
@@ -42,7 +35,7 @@ def eta_seconds(row, now, rider):
             km += distance(rider, pickup)
         prep = {"PLACED": 720, "ACCEPTED": 600, "READY": 0}[status]
         wait = max(0, prep - (now-row["updated"])) + (60 if rider else 180)
-    return math.ceil(wait + km * 225 + 30)
+    return math.ceil(wait + km * TRAVEL_SECONDS_PER_KM + 30)
 
 
 def view(db, row, now, cfg):
@@ -53,6 +46,12 @@ def view(db, row, now, cfg):
         if online:
             pos = location["lat"], location["lng"]
     eta = eta_seconds(row, now, pos)
+    if pos:
+        batch = active(db, row["rider_id"])
+        if len(batch) == 2:
+            itinerary = plan(pos, batch)
+            eta = next(step["eta_seconds"] for step in itinerary["stops"]
+                       if step["action"] == "dropoff" and step["order_id"] == row["id"])
     return dict(id=row["id"], order_id=row["id"], customer_id=row["customer_id"],
                 restaurant_id=row["restaurant_id"], rider_id=row["rider_id"],
                 status=row["status"], total=row["total_minor"]/100, paid=bool(row["paid"]),
@@ -74,6 +73,11 @@ def record(db, order_id, kind, now, cfg):
     db.execute("""DELETE FROM events WHERE order_id=? AND seq <= (
         SELECT seq FROM events WHERE order_id=? ORDER BY seq DESC LIMIT 1 OFFSET ?)""",
                (order_id, order_id, HISTORY))
+    # The other customer's ETA can change without a ping. Never send their partner's details.
+    if snapshot["rider_id"] and kind in ("assigned", "status"):
+        for partner in active(db, snapshot["rider_id"]):
+            if partner["id"] != order_id:
+                record(db, partner["id"], "eta", now, cfg)
     return snapshot
 
 
