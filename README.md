@@ -2,7 +2,38 @@
 
 A dispatch and tracking backend for one city. A paid order goes through restaurant acceptance and preparation. A background worker reserves a slot on the nearest eligible rider. The customer follows assignment, movement and ETA over an authenticated event stream.
 
-**Run a demo** at [/](http://127.0.0.1:8000/) · **Explore the API** at [/docs](http://127.0.0.1:8000/docs) · [Deployment](docs/DEPLOY.md) · [Local measurements](docs/RESULTS.md)
+[Live demo](https://tomato-live-dispatch-production-cae34026.up.railway.app/) · [Swagger UI](https://tomato-live-dispatch-production-cae34026.up.railway.app/docs) · [Health](https://tomato-live-dispatch-production-cae34026.up.railway.app/health) · [Architecture](ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Local measurements](docs/RESULTS.md)
+
+## Try the evaluation sandbox
+
+Open **Live demo** and click **Run live demo** to follow one synthetic order through payment, dispatch, rider movement and delivery. Use the support buttons to inspect the tool calls. For local use, open [localhost](http://127.0.0.1:8000/) or [local Swagger](http://127.0.0.1:8000/docs) after starting the app.
+
+**Test logins** use temporary bearer tokens. In Swagger, run `POST /api/eval/actors` with the [fixture body](#minimal-fixtures-and-order). Copy a returned customer, restaurant or rider token into **Authorize**. Switch to the appropriate actor before each action. Admin tokens are operator-only. See [.env.example](.env.example) for configuration. Keep the JWT signing secret private. Use test data only.
+
+### Feature status
+
+| Area | Implemented behavior | How to check |
+|---|---|---|
+| M1–M2 | JWT roles, ownership, validation, scoped retries, legal transitions and cancellation | [API tests](tests/test_api.py) and [contract](#api-quick-reference) |
+| M3–M4 | R*Tree proximity, 60 s freshness, background dispatch, capacity reservations and 30 s offers | [Worker and claim logic](tomato/dispatch.py) and [expiry probe](scripts/timeout_check.py) |
+| M5–M6 | Authenticated SSE, ETA and signed, replay-checked mock payments | [Stream test](scripts/streams.py) and [HTTP smoke test](scripts/smoke.py) |
+| M7 | Local intent classifier and read-only tracking and delay tools | [Support logic](tomato/support.py) and the demo questions |
+| G1–G2 | Concurrent claims and a default workload of 200 orders with 100 moving riders | [Integration tests](tests/test_api.py) and [simulator](scripts/simulate.py) |
+| Extras | Two-order routing, backlog-based radius expansion and rate limits on fixtures and support | [Implementation notes](#streaming-eta-and-bonus-features) |
+
+### Public deployment test
+
+On 26 December 2026 at 00:10 IST, a separate Windows HTTP client verified **300 of 300 synthetic deliveries in 104.765 seconds** against the Railway deployment. The 120-second deadline included setup, payment, dispatch, six-second simulated trips and a final authenticated GET for every order. Orders started by the 90-second mark.
+
+| Observation | Result |
+|---|---|
+| Moving riders / riders who accepted work | 100 / 26. Pickups were clustered and nearby riders could take successive jobs. |
+| Concurrent accepts | Two requests per offer. There were 300 successful claims and 300 expected HTTP 409 rejections. |
+| Assignment checks | 300 unique assignments, zero observed double assignments and a peak of two active orders per rider against capacity two. |
+| GPS | 2,006 acknowledged pings, with no late cycles reported by the client. |
+| READY to accepted claim | 6.277 s at p95 using server timestamps. The client polled each rider for offers every 6.5 s. |
+
+This was a client-side check of the public API using synthetic trips. It did not inspect the hosted database, measure SSE fan-out or establish a daily throughput guarantee. The [local workloads](docs/RESULTS.md) use the repository simulator and include separate database audits.
 
 ## Start locally
 
@@ -168,6 +199,14 @@ This build is designed for one machine and one SQLite file on a local volume. WA
 
 At higher scale, partition by city, use PostgreSQL with PostGIS, lock candidate and order rows in a consistent order, and fan out committed outbox events through a broker. Archive terminal history and add retention policies before handling real data. The public test key, test actors, simulated prices and open provisioning are for evaluation only. See [deployment and storage](docs/DEPLOY.md) before publishing.
 
-## Development disclosure
+## AI usage log
 
-AI assistance was used extensively for design, implementation, test generation, documentation and local verification. The service needs no hosted model. The [test suite](tests/test_api.py), [HTTP preflight](scripts/smoke.py) and [audit](scripts/audit.py) make the key claims independently checkable.
+ChatGPT and Codex assisted extensively with design, code generation, tests, debugging and documentation. Railway's assistant helped inspect deployment settings and logs. The running support endpoint uses a local classifier and read-only tools and requires no hosted model.
+
+| Work | AI contribution | Check and decision |
+|---|---|---|
+| Orders and dispatch | Drafted the state machine, transactional queue, spatial search and placement constraints. | Parallel claim, deadline, cancellation and rollback tests exercise failure cases. Database constraints add a second check on assignments. |
+| Tracking and support | Helped implement event replay, ETA calculations, intent classification and response templates. | Stream tests check event order and isolation. Support tests compare replies with order data and cover unknown causes. |
+| CI and storage | Diagnosed a container startup reset and identified the need for a persistent SQLite directory. | The next CI run passed after bounding health-check retries. A hosted write succeeded after mounting the volume. Restart recovery was tested locally. |
+| Load testing | Compared client timings with Railway logs and revised the separate test client to stagger GPS, reduce redundant polling and time admission waits. | The first timed run verified 240 orders. The revised client verified all 300 under the same deadline. The workload scheduling changed, so this comparison cannot establish a server speedup. |
+| Documentation | Helped prepare the architecture diagram, feature map and result summary. | The source links above identify the implementation, checks and limits behind each claim. |
